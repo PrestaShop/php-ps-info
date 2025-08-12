@@ -1,6 +1,8 @@
 <?php
 
-require(dirname(__FILE__) . '/config/config.inc.php');
+if (file_exists(dirname(__FILE__) . '/config/config.inc.php')) {
+    require(dirname(__FILE__) . '/config/config.inc.php');
+}
 
 class PhpPsInfo
 {
@@ -21,7 +23,7 @@ class PhpPsInfo
 
     protected $requirements = [
         'versions' => [
-            'php' => '5.6',
+            'php' => '7.1',
             'mysql' => '5.5',
         ],
         'extensions' => [
@@ -232,16 +234,21 @@ class PhpPsInfo
     public function getVersions()
     {
 
-        $this->updateVersionsPHPByPSVersion();
-
         $data = [
-            "Prestashop version" => [_PS_VERSION_],
             'Web server' => [$this->getWebServer()],
             'PHP Type' => [
                 strpos(PHP_SAPI, 'cgi') !== false ?
                     'CGI with Apache Worker or another webserver' : (strpos(PHP_SAPI, 'litespeed') !== false ? 'Litespeed (Better performance)' : 'Apache Module (low performance)')
             ],
         ];
+
+        if (file_exists(dirname(__FILE__) . '/config/config.inc.php')) {
+            $this->updateVersionsPHPByPSVersion();
+            $data = array_merge(
+                ['Prestashop version' => [_PS_VERSION_]],
+                $data
+            );
+        }
 
         $phpServerVersionRewrite = str_replace('.', ',', substr(PHP_VERSION, 0, 3));
         $phpRequiredVersionRewrite = str_replace('.', ',', $this->requirements['versions']['php']);
