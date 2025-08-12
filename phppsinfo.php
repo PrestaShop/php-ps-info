@@ -1,5 +1,7 @@
 <?php
 
+require(dirname(__FILE__) . '/config/config.inc.php');
+
 class PhpPsInfo
 {
     protected $login;
@@ -11,7 +13,7 @@ class PhpPsInfo
     const TYPE_OK = true;
     const TYPE_ERROR = false;
     const TYPE_WARNING = null;
-    
+
     const TYPE_SUCCESS_CLASS = 'table-success';
     const TYPE_ERROR_CLASS = 'table-danger';
     const TYPE_INFO_CLASS = 'table-info';
@@ -19,7 +21,7 @@ class PhpPsInfo
 
     protected $requirements = [
         'versions' => [
-            'php' => '7.1',
+            'php' => '5.6',
             'mysql' => '5.5',
         ],
         'extensions' => [
@@ -100,7 +102,7 @@ class PhpPsInfo
             'allow_url_fopen' => true,
             'expose_php' => false,
             'file_uploads' => true,
-            'max_input_vars' => 5000,
+            'max_input_vars' => 10000,
             'memory_limit' => '256M',
             'post_max_size' => '128M',
             'register_argc_argv' => false,
@@ -145,13 +147,15 @@ class PhpPsInfo
      */
     public function checkAuth()
     {
-        if (PHP_SAPI === 'cli' ||
+        if (
+            PHP_SAPI === 'cli' ||
             empty($this->login)
         ) {
             return;
         }
 
-        if (!isset($_SERVER['PHP_AUTH_USER']) ||
+        if (
+            !isset($_SERVER['PHP_AUTH_USER']) ||
             $_SERVER['PHP_AUTH_PW'] != $this->password ||
             $_SERVER['PHP_AUTH_USER'] != $this->login
         ) {
@@ -163,31 +167,97 @@ class PhpPsInfo
     }
 
     /**
+     * Get versions php by PS version
+     */
+    public function updateVersionsPHPByPSVersion()
+    {
+        $version = _PS_VERSION_;
+
+        if (substr($version, 0, 1) === "1") {
+            $version = substr($version, 0, 5);
+        } else {
+            $version = substr($version, 0, 1);
+        }
+
+        switch ($version) {
+            case '1.6.1':
+                $this->requirements['versions']['php'] = "5.2";
+                $this->recommended['versions']['php'] = "7.1";
+                break;
+            case '1.7.0':
+            case '1.7.1':
+            case '1.7.2':
+            case '1.7.3':
+                $this->requirements['versions']['php'] = "5.4";
+                $this->recommended['versions']['php'] = "7.1";
+                break;
+            case '1.7.4':
+                $this->requirements['versions']['php'] = "5.6";
+                $this->recommended['versions']['php'] = "7.1";
+                break;
+            case '1.7.5':
+            case '1.7.6':
+                $this->requirements['versions']['php'] = "5.6";
+                $this->recommended['versions']['php'] = "7.2";
+                break;
+            case '1.7.7':
+                $this->requirements['versions']['php'] = "7.1";
+                $this->recommended['versions']['php'] = "7.3";
+                break;
+            case '1.7.8':
+                $this->requirements['versions']['php'] = "7.1";
+                $this->recommended['versions']['php'] = "7.4";
+                break;
+            case '8':
+                $this->requirements['versions']['php'] = "7.2";
+                $this->recommended['versions']['php'] = "8.1";
+                break;
+            case '9':
+                $this->requirements['versions']['php'] = "8.1";
+                $this->recommended['versions']['php'] = "8.4";
+                break;
+
+            default:
+                $this->requirements['versions']['php'] = "5.5";
+                $this->recommended['versions']['php'] = "5.6";
+                break;
+        }
+    }
+
+    /**
      * Get versions data
      *
      * @return array
      */
     public function getVersions()
     {
+
+        $this->updateVersionsPHPByPSVersion();
+
         $data = [
+            "Prestashop version" => [_PS_VERSION_],
             'Web server' => [$this->getWebServer()],
             'PHP Type' => [
                 strpos(PHP_SAPI, 'cgi') !== false ?
-                'CGI with Apache Worker or another webserver' :
-                (strpos(PHP_SAPI, 'litespeed') !== false ? 'Litespeed (Better performance)' : 'Apache Module (low performance)')
-                ],
-            ];
+                    'CGI with Apache Worker or another webserver' : (strpos(PHP_SAPI, 'litespeed') !== false ? 'Litespeed (Better performance)' : 'Apache Module (low performance)')
+            ],
+        ];
+
+        $phpServerVersionRewrite = str_replace('.', ',', substr(PHP_VERSION, 0, 3));
+        $phpRequiredVersionRewrite = str_replace('.', ',', $this->requirements['versions']['php']);
+        $phpRecommandedVersionRewrite = str_replace('.', ',', $this->recommended['versions']['php']);
 
         $data['PHP Version'] = [
             $this->requirements['versions']['php'],
             $this->recommended['versions']['php'],
             PHP_VERSION,
-            version_compare(PHP_VERSION, $this->recommended['versions']['php'], '>=') ?
-            self::TYPE_OK : (
-                version_compare(PHP_VERSION, $this->requirements['versions']['php'], '>=') ?
-                self::TYPE_WARNING :
-                self::TYPE_ERROR
-            )
+            version_compare($phpServerVersionRewrite, $phpRecommandedVersionRewrite, '>=') ?
+                (version_compare($phpServerVersionRewrite, $phpRecommandedVersionRewrite, '==') ?
+                    self::TYPE_OK : self::TYPE_ERROR) : (
+                    version_compare($phpServerVersionRewrite, $phpRequiredVersionRewrite, '>=') ?
+                    self::TYPE_WARNING :
+                    self::TYPE_ERROR
+                )
         ];
 
         if (!extension_loaded('mysqli') || !is_callable('mysqli_connect')) {
@@ -381,7 +451,7 @@ class PhpPsInfo
 
         $value = trim($value);
         $val = (int) $value;
-        switch (strtolower($value[strlen($value)-1])) {
+        switch (strtolower($value[strlen($value) - 1])) {
             case 'g':
                 $val *= 1024;
                 // continue
@@ -517,60 +587,139 @@ $info->checkAuth();
 ?>
 <!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8"/>
-        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"/>
-        <meta name="description" content=""/>
-        <meta name="author" content=""/>
-        <link rel="icon" href="../../../../favicon.ico"/>
 
-        <title>PHP PrestaShop Info</title>
-        <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.1/css/bootstrap.min.css" rel="stylesheet" />
-        <style>
-            h1 {font-size:2rem;}
-        </style>
-    </head>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="description" content="" />
+    <meta name="author" content="" />
+    <link rel="icon" href="../../../../favicon.ico" />
 
-    <body>
-        <nav class="navbar navbar-dark bg-dark flex-md-nowrap p-0 shadow">
-            <a class="navbar-brand col-sm-3 col-md-2 mr-0" href="#">PHP PrestaShop Info</a>
-        </nav>
+    <title>PHP PrestaShop Info</title>
+    <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.1/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        h1 {
+            font-size: 2rem;
+        }
+    </style>
+</head>
 
-        <div class="container-fluid">
-            <div class="row justify-content-md-center">
-                <main role="main" class="col-8">
-                    <h1>General information & PHP/MySQL Version</h1>
-                    <div class="table-responsive">
-                        <table class="table table-striped table-sm text-center">
-                            <thead>
+<body>
+    <nav class="navbar navbar-dark bg-dark flex-md-nowrap p-0 shadow">
+        <a class="navbar-brand col-sm-3 col-md-2 mr-0" href="#">PHP PrestaShop Info</a>
+    </nav>
+
+    <div class="container-fluid">
+        <div class="row justify-content-md-center">
+            <main role="main" class="col-8">
+                <h1>General information & PHP/MySQL Version</h1>
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm text-center">
+                        <thead>
+                            <tr>
+                                <th class="text-left">#</th>
+                                <th>Required</th>
+                                <th>Recommended</th>
+                                <th>Current</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($info->getVersions() as $label => $data) : ?>
+                                <?php if (count($data) === 1) : ?>
+                                    <tr>
+                                        <td class="text-left"><?php echo $label ?></td>
+                                        <td class="<?php echo $info->toHtmlClass($data); ?>" colspan="3"><?php echo $info->toString($data[0]) ?></td>
+                                    </tr>
+                                <?php else : ?>
+                                    <tr>
+                                        <td class="text-left"><?php echo $label ?></td>
+                                        <td><?php echo $info->toString($data[0]) ?></td>
+                                        <td><?php echo $info->toString($data[1]) ?></td>
+                                        <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
+                                    </tr>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h1>PHP Configuration</h1>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm text-center">
+                        <thead>
+                            <tr>
+                                <th class="text-left">#</th>
+                                <th>Required</th>
+                                <th>Recommended</th>
+                                <th>Current</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($info->getPhpConfig() as $label => $data) : ?>
                                 <tr>
-                                    <th class="text-left">#</th>
-                                    <th>Required</th>
-                                    <th>Recommended</th>
-                                    <th>Current</th>
+                                    <td class="text-left"><?php echo $label ?></td>
+                                    <td><?php echo $info->toString($data[0]) ?></td>
+                                    <td><?php echo $info->toString($data[1]) ?></td>
+                                    <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($info->getVersions() as $label => $data) : ?>
-                                    <?php if (count($data) === 1) : ?>
-                                        <tr>
-                                            <td class="text-left"><?php echo $label ?></td>
-                                            <td class="<?php echo $info->toHtmlClass($data); ?>" colspan="3"><?php echo $info->toString($data[0]) ?></td>
-                                        </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h1>PHP Extensions</h1>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm text-center">
+                        <thead>
+                            <tr>
+                                <th class="text-left">#</th>
+                                <th>Required</th>
+                                <th>Recommended</th>
+                                <th>Current</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($info->getPhpExtensions() as $label => $data) : ?>
+                                <tr>
+                                    <td class="text-left"><?php echo $label ?></td>
+                                    <td><?php echo $info->toString($data[0]) ?></td>
+                                    <td><?php echo $info->toString($data[1]) ?></td>
+                                    <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h1>Directories</h1>
+
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm text-center">
+                        <thead>
+                            <tr>
+                                <th class="text-left">#</th>
+                                <th>Is Writable</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($info->getDirectories() as $label => $data) : ?>
+                                <tr>
+                                    <td class="text-left"><?php echo $label ?></td>
+                                    <?php if (null == $data[0]) : ?>
+                                        <td class="<?php echo PhpPsInfo::TYPE_ERROR_CLASS; ?>">Directory not exists</td>
                                     <?php else : ?>
-                                        <tr>
-                                            <td class="text-left"><?php echo $label ?></td>
-                                            <td><?php echo $info->toString($data[0]) ?></td>
-                                            <td><?php echo $info->toString($data[1]) ?></td>
-                                            <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
-                                        </tr>
+                                        <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[0]) ?></td>
                                     <?php endif; ?>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
 
-                    <h1>PHP Configuration</h1>
+                <?php if (count($info->getServerModules()) > 0): ?>
+                    <h1>Apache Modules</h1>
 
                     <div class="table-responsive">
                         <table class="table table-striped table-sm text-center">
@@ -583,7 +732,7 @@ $info->checkAuth();
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($info->getPhpConfig() as $label => $data) : ?>
+                                <?php foreach ($info->getServerModules() as $label => $data) : ?>
                                     <tr>
                                         <td class="text-left"><?php echo $label ?></td>
                                         <td><?php echo $info->toString($data[0]) ?></td>
@@ -594,89 +743,14 @@ $info->checkAuth();
                             </tbody>
                         </table>
                     </div>
-
-                    <h1>PHP Extensions</h1>
-
-                    <div class="table-responsive">
-                        <table class="table table-striped table-sm text-center">
-                            <thead>
-                                <tr>
-                                    <th class="text-left">#</th>
-                                    <th>Required</th>
-                                    <th>Recommended</th>
-                                    <th>Current</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($info->getPhpExtensions() as $label => $data) : ?>
-                                    <tr>
-                                        <td class="text-left"><?php echo $label ?></td>
-                                        <td><?php echo $info->toString($data[0]) ?></td>
-                                        <td><?php echo $info->toString($data[1]) ?></td>
-                                        <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <h1>Directories</h1>
-
-                    <div class="table-responsive">
-                        <table class="table table-striped table-sm text-center">
-                            <thead>
-                                <tr>
-                                    <th class="text-left">#</th>
-                                    <th>Is Writable</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($info->getDirectories() as $label => $data) : ?>
-                                    <tr>
-                                        <td class="text-left"><?php echo $label ?></td>
-                                        <?php if (null == $data[0]) : ?>
-                                            <td class="<?php echo PhpPsInfo::TYPE_ERROR_CLASS; ?>">Directory not exists</td>
-                                        <?php else : ?>
-                                            <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[0]) ?></td>
-                                        <?php endif; ?>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <?php if (count($info->getServerModules()) > 0): ?>
-                        <h1>Apache Modules</h1>
-
-                        <div class="table-responsive">
-                            <table class="table table-striped table-sm text-center">
-                                <thead>
-                                    <tr>
-                                        <th class="text-left">#</th>
-                                        <th>Required</th>
-                                        <th>Recommended</th>
-                                        <th>Current</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($info->getServerModules() as $label => $data) : ?>
-                                        <tr>
-                                            <td class="text-left"><?php echo $label ?></td>
-                                            <td><?php echo $info->toString($data[0]) ?></td>
-                                            <td><?php echo $info->toString($data[1]) ?></td>
-                                            <td class="<?php echo $info->toHtmlClass($data); ?>"><?php echo $info->toString($data[2]) ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php endif; ?>
-                </main>
-            </div>
+                <?php endif; ?>
+            </main>
         </div>
+    </div>
 
-        <footer class="footer-copyright text-center py-3">
-            © <?php echo date('Y') ?> Copyright: <a href="https://prestashop.com/">PrestaShop</a>
-        </footer>
-    </body>
+    <footer class="footer-copyright text-center py-3">
+        © <?php echo date('Y') ?> Copyright: <a href="https://prestashop.com/">PrestaShop</a>
+    </footer>
+</body>
+
 </html>
