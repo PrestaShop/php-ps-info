@@ -45,7 +45,7 @@ class PhpPsInfo
             'expose_php' => false,
             'file_uploads' => true,
             'max_input_vars' => 1000,
-            'memory_limit' => '64M',
+            'memory_limit' => '256M',
             'post_max_size' => '16M',
             'register_argc_argv' => false,
             'set_time_limit' => true,
