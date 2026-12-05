@@ -336,12 +336,101 @@ class PhpPsInfo
     public function getDirectories()
     {
         $data = [];
-        foreach ($this->requirements['directories'] as $directory) {
+        $directories = $this->requirements['directories'];
+        $version = $this->getPrestaShopVersion();
+        if ($version !== null && in_array(explode('.', $version)[0], ['8', '9'], true)) {
+            unset($directories['translations_sf2']);
+        }
+
+        foreach ($directories as $directory) {
             $directoryPath = getcwd() . DIRECTORY_SEPARATOR . trim($directory, '\\/');
             $data[$directory] = file_exists($directoryPath) ? [is_writable($directoryPath)] : [null];
         }
 
         return $data;
+    }
+
+    /**
+     * Read the version without bootstrapping a shop or executing its PHP files.
+     *
+     * @return string|null
+     */
+    protected function getPrestaShopVersion()
+    {
+        if (!function_exists('token_get_all')) {
+            return null;
+        }
+
+        foreach (['src/Core/Version.php', 'app/AppKernel.php'] as $file) {
+            $path = getcwd() . DIRECTORY_SEPARATOR . $file;
+            if (!is_file($path) || !is_readable($path)) {
+                continue;
+            }
+
+            $source = file_get_contents($path);
+            if ($source === false) {
+                continue;
+            }
+
+            $tokens = [];
+            foreach (token_get_all($source) as $token) {
+                if (is_array($token) && in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                    continue;
+                }
+                $tokens[] = $token;
+            }
+
+            $expectedClass = $file === 'src/Core/Version.php' ? 'PrestaShop\\PrestaShop\\Core\\Version' : 'AppKernel';
+            $namespace = '';
+            $class = null;
+            $depth = 0;
+            $version = null;
+            for ($i = 0, $count = count($tokens); $i < $count; ++$i) {
+                $token = $tokens[$i];
+                if (is_array($token) && $token[0] === T_NAMESPACE && $depth === 0) {
+                    $namespace = '';
+                    while (++$i < $count && $tokens[$i] !== ';') {
+                        // Official version sources use unbracketed namespaces.
+                        if ($tokens[$i] === '{') {
+                            continue 3;
+                        }
+                        $namespace .= is_array($tokens[$i]) ? $tokens[$i][1] : $tokens[$i];
+                    }
+                    continue;
+                }
+                if (is_array($token) && $token[0] === T_CLASS && $depth === 0
+                    && isset($tokens[$i + 1]) && is_array($tokens[$i + 1]) && $tokens[$i + 1][0] === T_STRING) {
+                    $class = ltrim($namespace . '\\' . $tokens[$i + 1][1], '\\');
+                    $version = null;
+                }
+                if ($token === '{' || (is_array($token) && in_array($token[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))) {
+                    ++$depth;
+                } elseif ($token === '}') {
+                    --$depth;
+                    if ($depth === 0) {
+                        if ($class === $expectedClass && $version !== null) {
+                            return $version;
+                        }
+                        $class = null;
+                        $version = null;
+                    }
+                }
+                if ($depth !== 1 || $class !== $expectedClass || $i + 4 >= $count
+                    || !is_array($token) || $token[0] !== T_CONST
+                    || !is_array($tokens[$i + 1]) || $tokens[$i + 1][0] !== T_STRING || $tokens[$i + 1][1] !== 'VERSION'
+                    || $tokens[$i + 2] !== '=' || !is_array($tokens[$i + 3]) || $tokens[$i + 3][0] !== T_CONSTANT_ENCAPSED_STRING
+                    || $tokens[$i + 4] !== ';') {
+                    continue;
+                }
+
+                $literal = substr($tokens[$i + 3][1], 1, -1);
+                if (preg_match('/^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?$/D', $literal)) {
+                    $version = $literal;
+                }
+            }
+        }
+
+        return null;
     }
 
     public function getServerModules()
